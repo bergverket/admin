@@ -131,6 +131,33 @@ form button { background: var(--ore); color: var(--rock); border: 0; font-weight
 .chip.begge { color: var(--granitt); background: rgba(235,234,230,.08); border-color: rgba(235,234,230,.35); }
 .chip.ingen { color: var(--dim); background: transparent; border-color: var(--line); }
 .lab { display: inline-block; font: 500 10.5px/1 var(--mono); padding: 3px 7px; border-radius: 4px; background: var(--rock); color: var(--muted); border: 1px solid var(--line); }
+
+/* ---------- oppmerksomhet (seksjon 01, øverst på Flyten) */
+.opp-seksjon { margin-top: 18px; }
+.opp-liste { display: grid; gap: 8px; min-width: 0; }
+.opp-liste .tom { padding: 22px 10px; }
+.opp { display: block; min-width: 0; text-align: left; text-decoration: none; color: inherit; background: var(--rock-2); border: 1px solid var(--line); border-left: 3px solid var(--ore); border-radius: 8px; padding: 12px 14px 13px 16px; transition: transform .15s, box-shadow .15s; }
+a.opp:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.opp.forst { background: linear-gradient(90deg, rgba(229,122,65,.14), var(--rock-2) 46%); }
+.opp.slag-frist { border-left-color: var(--rod); }
+.opp.slag-frist.forst { background: linear-gradient(90deg, rgba(239,107,91,.13), var(--rock-2) 46%); }
+.opp.slag-oppfolging { border-left-color: var(--ore); }
+.opp.slag-beskjed { border-left-color: var(--v); }
+.opp.slag-pr { border-left-color: #b49ae6; }
+.opp.slag-oppgave { border-left-color: var(--muted); }
+.opp.slag-salg { border-left-color: var(--gronn); }
+.opp.slag-uten-eier { border-left-color: var(--dim); }
+.opp-meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; }
+.opp-dato { margin-left: auto; color: var(--ore); font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.opp h3 { margin: 6px 0 0; font: 600 17px/1.35 var(--body); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.opp p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.lab.slag-frist { color: var(--rod); border-color: rgba(239,107,91,.45); }
+.lab.slag-oppfolging { color: var(--ore); border-color: rgba(229,122,65,.4); }
+.lab.slag-beskjed { color: var(--v); border-color: rgba(127,178,201,.45); }
+.lab.slag-pr { color: #b49ae6; border-color: rgba(180,154,230,.45); }
+.lab.slag-oppgave { color: var(--muted); }
+.lab.slag-salg { color: var(--gronn); border-color: rgba(140,197,154,.45); }
+.lab.slag-uten-eier { color: var(--dim); }
 .lab.kunde-l { color: var(--ore); border-color: rgba(229,122,65,.4); }
 
 /* ---------- folk */

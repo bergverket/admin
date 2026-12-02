@@ -10,7 +10,7 @@
   var GAMMEL = 14;
 
   var $ = function (id) { return document.getElementById(id); };
-  var D = null, bildeUrl = null, ikkeFunnetData = false;
+  var D = null, bildeUrl = null, ikkeFunnetData = false, fixtureModus = false;
   var E = null, emnerFeil = "", emnerVis = 50, P = null;
   var STATUS = "bergverket-hq-kontaktstatus";
   var STATUSER = ["Ikke kontaktet", "E-post sendt", "Ringt, ikke svar", "Møte avtalt", "Tilbud sendt", "Ja", "Nei"];
@@ -32,6 +32,7 @@
   // ---------- lagring (kan feile i privat modus)
   function les(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function skriv(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function lagreValg() { if (!fixtureModus) skriv(VALG, valg); }
   function nokkel() { var n = les(NOKKEL); return typeof n === "string" ? n : null; }
 
   // ---------- DOM-hjelper (bare textContent, aldri innerHTML med data)
@@ -93,6 +94,7 @@
     $("inn").hidden = false; $("feil").hidden = !melding; $("feil").textContent = melding || ""; $("nokkel").focus();
   }
   function last(n, stille) {
+    if (fixtureModus) return;
     if (!stille) { $("laster").hidden = false; $("inn").hidden = true; }
     lastEmner(n); lastPlan(n);
     return api("data.json", n).then(function (d) {
@@ -104,7 +106,7 @@
 
   // ---------- faner
   function visFane(f) {
-    valg.fane = f === "emner" ? "emner" : "flyt"; skriv(VALG, valg);
+    valg.fane = f === "emner" ? "emner" : "flyt"; lagreValg();
     var emner = valg.fane === "emner";
     $("hq").hidden = emner; $("emner").hidden = !emner;
     document.querySelector(".seg").hidden = emner; // person-filteret gjelder bare flyten
@@ -214,6 +216,18 @@
     if (!/^https?:\/\//i.test(s)) s = "https://" + s.replace(/^\/+/, "");
     try { var u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : null; } catch (x) { return null; }
   }
+  // Bare en ferdig http(s)-adresse blir en lenke. Ingen omskriving, og ingen brukerinfo i adressen.
+  function kortUrl(s) {
+    if (s == null) return null;
+    s = String(s).trim();
+    if (!/^https?:\/\//i.test(s)) return null;
+    try {
+      var u = new URL(s);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+      if (u.username || u.password) return null;
+      return u.href;
+    } catch (x) { return null; }
+  }
   function telUrl(t) {
     var d = String(t || "").replace(/[^\d+]/g, "");
     if (/^\d{8}$/.test(d)) d = "+47" + d;
@@ -265,7 +279,7 @@
       { t: alle.filter(erEpostOk).length, n: "E-post OK", u: "Generell adresse, lov å sende", farge: "var(--gronn)", gjor: function () { valg.ekontakt = "epost"; } }
     ];
     fliser.forEach(function (f) {
-      kpi.appendChild(h("button", { type: "button", class: "tall-kort", onclick: function () { f.gjor(); emnerVis = 50; skriv(VALG, valg); tegnEmner(); } },
+      kpi.appendChild(h("button", { type: "button", class: "tall-kort", onclick: function () { f.gjor(); emnerVis = 50; lagreValg(); tegnEmner(); } },
         [h("p", { class: "etikett", text: f.n }), h("div", { class: "t", style: f.farge ? "color:" + f.farge : null, text: String(f.t) }), h("div", { class: "u", text: f.u })]));
     });
 
@@ -330,6 +344,12 @@
 
   // ---------- filter
   function eierTreff(e) { return valg.hvem === "alle" || e === valg.hvem || e === "begge"; }
+  // Tom eier vises for Alle og også når Fabian eller Viktor er valgt:
+  // noe uten eier krever fortsatt en person, og skal ikke forsvinne fra lista.
+  function oppEierTreff(e) {
+    if (valg.hvem === "alle") return true;
+    return e === valg.hvem || e === "begge" || e === "";
+  }
   function sokTreff() {
     if (!sok) return true;
     var t = Array.prototype.join.call(arguments, " ").toLowerCase();
@@ -346,7 +366,7 @@
   function tegn() {
     if (!D) return;
     var na = new Date();
-    tegnTopp(na); tegnKpi(na); tegnFlyt(na); tegnFolk(); tegnKanban(na); tegnGraf(na); tegnLogg(); tegnPrs();
+    tegnTopp(na); tegnOppmerksomhet(); tegnKpi(na); tegnFlyt(na); tegnFolk(); tegnKanban(na); tegnGraf(na); tegnLogg(); tegnPrs();
     document.querySelectorAll(".seg button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.hvem === valg.hvem)); });
     document.querySelectorAll("#oppg-filter button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.f === valg.oppg)); });
     document.querySelectorAll("#periode button").forEach(function (b) { b.setAttribute("aria-pressed", String(+b.dataset.d === valg.dager)); });
@@ -419,6 +439,69 @@
       if (f.spark) tall.appendChild(sparkline(f.spark, f.sf));
       el.appendChild(h("button", { type: "button", class: "tall-kort" + (f.varm ? " varm" : ""), onclick: function () { var m = $(f.mal); if (m) m.scrollIntoView({ behavior: "smooth", block: "start" }); } },
         [h("p", { class: "etikett", text: f.n }), tall, h("div", { class: "u", text: f.u })]));
+    });
+  }
+
+  var SLAG = { frist: 1, oppfolging: 1, beskjed: 1, pr: 1, oppgave: 1, salg: 1, "uten-eier": 1 };
+  function prioritetTall(p) {
+    if (typeof p === "boolean" || p == null || p === "") return 1e9;
+    var n = +p;
+    return isFinite(n) ? n : 1e9;
+  }
+  function somTekst(v) { return v == null ? "" : String(v); }
+  function eierFelt(v) {
+    if (v == null) return "";
+    var s = String(v);
+    return s.trim() ? s : "";
+  }
+  function slagKlasse(slag) {
+    if (!Object.prototype.hasOwnProperty.call(SLAG, slag)) return "";
+    return " slag-" + slag;
+  }
+  function eierChip(eier) {
+    if (eier === "fabian" || eier === "viktor" || eier === "begge" || eier === "") return chip(eier);
+    return h("span", { class: "chip ingen", text: eier });
+  }
+  function visDato(s) {
+    if (s == null || s === "") return "";
+    var d = dato(s);
+    return d ? kort(d) : String(s);
+  }
+  function lesOppmerksomhet() {
+    var raw = Array.isArray(D.oppmerksomhet) ? D.oppmerksomhet : [];
+    var items = [];
+    raw.forEach(function (x, i) {
+      if (!x || typeof x !== "object" || Array.isArray(x)) return;
+      items.push({ x: x, i: i });
+    });
+    items.sort(function (a, b) { return prioritetTall(a.x.prioritet) - prioritetTall(b.x.prioritet) || a.i - b.i; });
+    return items.map(function (o) { return o.x; });
+  }
+  function tegnOppmerksomhet() {
+    var el = $("opp-liste");
+    if (!el) return;
+    tom(el);
+    var alle = lesOppmerksomhet();
+    var vis = alle.filter(function (x) {
+      return oppEierTreff(eierFelt(x.eier)) && sokTreff(x.tittel, x.detalj, x.slag, x.eier, x.dato);
+    });
+    if (!alle.length) { el.appendChild(h("div", { class: "tom", text: "Ingenting krever noe" })); return; }
+    if (!vis.length) { el.appendChild(h("div", { class: "tom", text: "Skjult av filteret" })); return; }
+    vis.forEach(function (x) {
+      var eier = eierFelt(x.eier), slag = somTekst(x.slag), tittel = somTekst(x.tittel), detalj = somTekst(x.detalj);
+      var datoTxt = visDato(x.dato), url = kortUrl(x.url), p = prioritetTall(x.prioritet);
+      var attr = { class: "opp" + slagKlasse(slag.trim()) + (p === 1 ? " forst" : "") };
+      var tag = "article";
+      if (url) { tag = "a"; attr.href = url; attr.target = "_blank"; attr.rel = "noopener noreferrer"; }
+      el.appendChild(h(tag, attr, [
+        h("div", { class: "opp-meta" }, [
+          slag.trim() ? h("span", { class: "lab" + slagKlasse(slag.trim()), text: slag }) : null,
+          eierChip(eier),
+          datoTxt ? h("span", { class: "opp-dato", text: datoTxt }) : null
+        ]),
+        h("h3", { text: tittel }),
+        detalj.trim() ? h("p", { text: detalj }) : null
+      ]));
     });
   }
 
@@ -623,16 +706,16 @@
   }
 
   // ---------- hendelser
-  function settHvem(v) { valg.hvem = v; skriv(VALG, valg); tegn(); }
+  function settHvem(v) { valg.hvem = v; lagreValg(); tegn(); }
   document.querySelectorAll(".seg button").forEach(function (b) { b.addEventListener("click", function () { settHvem(b.dataset.hvem); }); });
-  document.querySelectorAll("#oppg-filter button").forEach(function (b) { b.addEventListener("click", function () { valg.oppg = b.dataset.f; skriv(VALG, valg); tegn(); }); });
-  document.querySelectorAll("#periode button").forEach(function (b) { b.addEventListener("click", function () { valg.dager = +b.dataset.d; skriv(VALG, valg); tegn(); }); });
+  document.querySelectorAll("#oppg-filter button").forEach(function (b) { b.addEventListener("click", function () { valg.oppg = b.dataset.f; lagreValg(); tegn(); }); });
+  document.querySelectorAll("#periode button").forEach(function (b) { b.addEventListener("click", function () { valg.dager = +b.dataset.d; lagreValg(); tegn(); }); });
   $("sok").addEventListener("input", function (e) { sok = e.target.value.trim().toLowerCase(); emnerVis = 50; tegnAktiv(); });
   document.querySelectorAll("#faner button").forEach(function (b) { b.addEventListener("click", function () { visFane(b.dataset.fane); }); });
   [["emner-score", "escore"], ["emner-kontakt", "ekontakt"], ["emner-periode", "eperiode"]].forEach(function (p) {
-    document.querySelectorAll("#" + p[0] + " button").forEach(function (b) { b.addEventListener("click", function () { valg[p[1]] = b.dataset.v; emnerVis = 50; skriv(VALG, valg); tegnEmner(); }); });
+    document.querySelectorAll("#" + p[0] + " button").forEach(function (b) { b.addEventListener("click", function () { valg[p[1]] = b.dataset.v; emnerVis = 50; lagreValg(); tegnEmner(); }); });
   });
-  $("emner-bransje").addEventListener("change", function (e) { valg.ebransje = e.target.value; emnerVis = 50; skriv(VALG, valg); tegnEmner(); });
+  $("emner-bransje").addEventListener("change", function (e) { valg.ebransje = e.target.value; emnerVis = 50; lagreValg(); tegnEmner(); });
   $("emner-mer").addEventListener("click", function () { emnerVis += 50; tegnEmner(); });
   $("mer-logg").addEventListener("click", function () { loggVis += 15; tegnLogg(); });
   $("meny-knapp").addEventListener("click", function () { var a = $("meny").hidden; $("meny").hidden = !a; $("meny-knapp").setAttribute("aria-expanded", String(a)); });
@@ -656,14 +739,27 @@
   });
   $("skjema").addEventListener("submit", function (ev) {
     ev.preventDefault();
+    if (fixtureModus) return;
     var v = $("nokkel").value.trim(); if (!v) return;
     api("data.json", v).then(function () { skriv(NOKKEL, v); $("nokkel").value = ""; start(v); }).catch(function (e) { visInn(e.message); });
   });
   $("ut").addEventListener("click", function () { try { localStorage.removeItem(NOKKEL); } catch (e) {} D = null; E = null; meg = null; visInn(""); });
 
   function start(n) {
+    if (fixtureModus) return;
     hvemErJeg(n).then(function (m) { meg = m; if (D) tegnTopp(new Date()); });
     last(n);
+  }
+  function startFraFixture() {
+    var f = window.__HQ_FIXTURE;
+    if (!f || typeof f !== "object" || !f.data || typeof f.data !== "object" || Array.isArray(f.data)) return false;
+    fixtureModus = true;
+    D = f.data;
+    meg = f.meg === "fabian" || f.meg === "viktor" ? f.meg : null;
+    $("laster").hidden = true; $("inn").hidden = true; $("verktoy").hidden = false; $("faner").hidden = false;
+    visFane("flyt");
+    window.__hqTest = { settData: function (d) { D = d; tegn(); }, settHvem: settHvem };
+    return true;
   }
   setInterval(function () { var n = nokkel(); if (n && !document.hidden) last(n, true); }, 5 * 60 * 1000);
   setInterval(function () {
@@ -674,6 +770,8 @@
   document.addEventListener("visibilitychange", function () { var n = nokkel(); if (n && !document.hidden) last(n, true); });
   (function () { var k = new Date(); $("klokke").textContent = String(k.getHours()).padStart(2, "0") + "." + String(k.getMinutes()).padStart(2, "0"); })();
 
-  var n = nokkel();
-  if (n) start(n); else visInn("");
+  if (!startFraFixture()) {
+    var n = nokkel();
+    if (n) start(n); else visInn("");
+  }
 })();
